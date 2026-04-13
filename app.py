@@ -214,13 +214,16 @@ if __name__ == '__main__':
     # 本地开发时运行
     port = int(os.environ.get('PORT', 3000))
     
-    # 如果是本地开发，设置webhook
-    if os.environ.get('ENV') != 'production':
-        logger.info("本地开发模式，使用轮询代替webhook")
-        # 清除现有webhook
-        bot.remove_webhook()
-        # 开始轮询
-        bot.polling(none_stop=True)
-    else:
-        logger.info("生产模式，等待webhook请求")
-        app.run(host='0.0.0.0', port=port)
+    # 总是使用轮询模式，避免Vercel的SSL问题
+    logger.info("启动轮询模式...")
+    # 清除现有webhook
+    bot.remove_webhook()
+    # 开始轮询（在后台线程运行）
+    import threading
+    polling_thread = threading.Thread(target=bot.polling, kwargs={'none_stop': True, 'timeout': 60})
+    polling_thread.daemon = True
+    polling_thread.start()
+    
+    # 同时运行Flask应用
+    logger.info(f"启动Flask应用，端口: {port}")
+    app.run(host='0.0.0.0', port=port)
